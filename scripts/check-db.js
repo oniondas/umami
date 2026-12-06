@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { execSync } from 'node:child_process';
 import { PrismaPg } from '@prisma/adapter-pg';
 import chalk from 'chalk';
+import { getPgConfig } from '../src/lib/pg-ssl.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 
 const MIN_VERSION = '9.4.0';
@@ -15,23 +16,10 @@ if (process.env.SKIP_DB_CHECK) {
 
 const url = new URL(process.env.DATABASE_URL);
 
-// Self-hosted (oniondas): see getPgConfig in src/lib/prisma.ts.
-const sslCa = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
-const sslOverride = sslCa
-  ? { ca: sslCa, rejectUnauthorized: true }
-  : process.env.DATABASE_SSL_NO_VERIFY
-    ? { rejectUnauthorized: false }
-    : null;
-const connUrl = new URL(url.toString());
-if (sslOverride) {
-  connUrl.searchParams.delete('sslmode');
-  connUrl.searchParams.delete('sslrootcert');
-}
-
-const adapter = new PrismaPg(
-  { connectionString: connUrl.toString(), ...(sslOverride ? { ssl: sslOverride } : {}) },
-  { schema: url.searchParams.get('schema') },
-);
+// Self-hosted (oniondas): TLS options for managed Postgres, see src/lib/pg-ssl.js.
+const adapter = new PrismaPg(getPgConfig(url.toString()), {
+  schema: url.searchParams.get('schema'),
+});
 
 const prisma = new PrismaClient({ adapter });
 
@@ -88,6 +76,7 @@ async function applyMigration() {
       process.env.DIRECT_DATABASE_URL ||
       process.env.DATABASE_URL_NON_POOLING ||
       process.env.DATABASE_URL_UNPOOLED ||
+      process.env.DATABASE_POSTGRES_URL_NON_POOLING ||
       process.env.DATABASE_URL;
     console.log(
       execSync('prisma migrate deploy', {

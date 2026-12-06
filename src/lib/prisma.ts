@@ -1,3 +1,5 @@
+import './database-env';
+import { getPgConfig } from './pg-ssl';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { readReplicas } from '@prisma/extension-read-replicas';
 import debug from 'debug';
@@ -875,25 +877,6 @@ export function getSchema() {
   const connectionUrl = new URL(databaseUrl);
 
   return connectionUrl.searchParams.get('schema');
-}
-
-// Self-hosted (oniondas): managed Postgres such as Supabase signs its server
-// certificate with its own CA. node-postgres treats sslmode=require as
-// verify-full, so connections fail unless that CA is supplied.
-// DATABASE_SSL_CA: PEM text of the provider CA (verified TLS).
-// DATABASE_SSL_NO_VERIFY=1: encrypted TLS without certificate verification.
-function getPgConfig(connectionString: string) {
-  const ca = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
-  if (!ca && !process.env.DATABASE_SSL_NO_VERIFY) {
-    return { connectionString };
-  }
-  const url = new URL(connectionString);
-  url.searchParams.delete('sslmode');
-  url.searchParams.delete('sslrootcert');
-  return {
-    connectionString: url.toString(),
-    ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
-  };
 }
 
 function getClient() {

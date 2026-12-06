@@ -1,3 +1,4 @@
+import './database-env';
 export const PRISMA = 'prisma';
 export const POSTGRESQL = 'postgresql';
 export const CLICKHOUSE = 'clickhouse';
