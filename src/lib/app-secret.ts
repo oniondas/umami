@@ -1,5 +1,10 @@
 export function getAppSecret(): string {
-  const value = process.env.APP_SECRET;
+  // Self-hosted (oniondas): without APP_SECRET, fall back to a value built from
+  // the random JWT secret the Vercel Supabase integration injects, so no secret
+  // has to be typed into the dashboard. Set APP_SECRET to override.
+  const fallback =
+    process.env.DATABASE_SUPABASE_JWT_SECRET || process.env.SUPABASE_JWT_SECRET;
+  const value = process.env.APP_SECRET || (fallback ? `umami-selfhost:${fallback}` : undefined);
 
   if (!value?.trim() || value.trim() === 'replace-me-with-a-random-string') {
     throw new Error(
