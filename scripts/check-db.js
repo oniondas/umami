@@ -15,8 +15,21 @@ if (process.env.SKIP_DB_CHECK) {
 
 const url = new URL(process.env.DATABASE_URL);
 
+// Self-hosted (oniondas): see getPgConfig in src/lib/prisma.ts.
+const sslCa = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
+const sslOverride = sslCa
+  ? { ca: sslCa, rejectUnauthorized: true }
+  : process.env.DATABASE_SSL_NO_VERIFY
+    ? { rejectUnauthorized: false }
+    : null;
+const connUrl = new URL(url.toString());
+if (sslOverride) {
+  connUrl.searchParams.delete('sslmode');
+  connUrl.searchParams.delete('sslrootcert');
+}
+
 const adapter = new PrismaPg(
-  { connectionString: url.toString() },
+  { connectionString: connUrl.toString(), ...(sslOverride ? { ssl: sslOverride } : {}) },
   { schema: url.searchParams.get('schema') },
 );
 
@@ -71,7 +84,11 @@ async function checkDatabaseVersion() {
 
 async function applyMigration() {
   if (!process.env.SKIP_DB_MIGRATION) {
-    const directUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
+    const directUrl =
+      process.env.DIRECT_DATABASE_URL ||
+      process.env.DATABASE_URL_NON_POOLING ||
+      process.env.DATABASE_URL_UNPOOLED ||
+      process.env.DATABASE_URL;
     console.log(
       execSync('prisma migrate deploy', {
         env: { ...process.env, DATABASE_URL: directUrl },

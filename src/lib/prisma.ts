@@ -877,6 +877,25 @@ export function getSchema() {
   return connectionUrl.searchParams.get('schema');
 }
 
+// Self-hosted (oniondas): managed Postgres such as Supabase signs its server
+// certificate with its own CA. node-postgres treats sslmode=require as
+// verify-full, so connections fail unless that CA is supplied.
+// DATABASE_SSL_CA: PEM text of the provider CA (verified TLS).
+// DATABASE_SSL_NO_VERIFY=1: encrypted TLS without certificate verification.
+function getPgConfig(connectionString: string) {
+  const ca = process.env.DATABASE_SSL_CA?.replace(/\\n/g, '\n');
+  if (!ca && !process.env.DATABASE_SSL_NO_VERIFY) {
+    return { connectionString };
+  }
+  const url = new URL(connectionString);
+  url.searchParams.delete('sslmode');
+  url.searchParams.delete('sslrootcert');
+  return {
+    connectionString: url.toString(),
+    ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+  };
+}
+
 function getClient() {
   const url = process.env.DATABASE_URL;
   const replicaUrl = process.env.DATABASE_REPLICA_URL;
@@ -888,7 +907,7 @@ function getClient() {
 
   const schema = getSchema();
 
-  const baseAdapter = new PrismaPg({ connectionString: url }, { schema });
+  const baseAdapter = new PrismaPg(getPgConfig(url), { schema });
 
   const baseClient = new PrismaClient({
     adapter: baseAdapter,
@@ -906,7 +925,7 @@ function getClient() {
     return baseClient;
   }
 
-  const replicaAdapter = new PrismaPg({ connectionString: replicaUrl }, { schema });
+  const replicaAdapter = new PrismaPg(getPgConfig(replicaUrl), { schema });
 
   const replicaClient = new PrismaClient({
     adapter: replicaAdapter,
